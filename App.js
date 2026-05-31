@@ -60,6 +60,16 @@ export default function App() {
   const [userProfile, setUserProfile] = useState(null);
   const [offlineLogs, setOfflineLogs] = useState([]);
   const [location, setLocation] = useState(null);
+  const [customAlert, setCustomAlert] = useState(null); // Custom premium alert modal
+  
+  // Custom Alert helper replacing native dialogs
+  const showAlert = (title, message, buttons = null) => {
+    setCustomAlert({
+      title,
+      message,
+      buttons: buttons || [{ text: "OK", onPress: () => setCustomAlert(null) }]
+    });
+  };
   
   // Sync Animation State
   const [syncing, setSyncing] = useState(false);
@@ -125,7 +135,7 @@ export default function App() {
       await saveRegisteredProfile(newProfile);
       setUserProfile(newProfile);
       
-      Alert.alert(
+      showAlert(
         "ENROLLMENT SUCCESSFUL", 
         "128-bit offline face signature vector compiled securely in the encrypted storage.",
         [{ text: "ENTER DASHBOARD", onPress: () => setCurrentScreen('DASHBOARD') }]
@@ -137,7 +147,7 @@ export default function App() {
   const handleClockInComplete = async (result) => {
     if (result.success) {
       if (!userProfile) {
-        Alert.alert("SYSTEM ERROR", "No biometric template enrolled. Please register a face first.");
+        showAlert("SYSTEM ERROR", "No biometric template enrolled. Please register a face first.");
         setCurrentScreen('DASHBOARD');
         return;
       }
@@ -179,7 +189,7 @@ export default function App() {
         await addOfflineLog(logEntry);
         await loadAppState();
 
-        Alert.alert(
+        showAlert(
           "ACCESS GRANTED",
           `Authenticated completely OFFLINE!\nMatch Confidence: ${(matchResult.confidence * 100).toFixed(1)}%\nLiveness: ${(result.livenessConfidence * 100).toFixed(1)}%\n\nTransaction logged in offline queue.`,
           [{ text: "OK", onPress: () => setCurrentScreen('DASHBOARD') }]
@@ -197,7 +207,7 @@ export default function App() {
         await addOfflineLog(logEntry);
         await loadAppState();
 
-        Alert.alert(
+        showAlert(
           "ACCESS DENIED",
           "Biometric matching failed. Biometric profile does not match the enrolled profile.",
           [{ text: "OK", onPress: () => setCurrentScreen('DASHBOARD') }]
@@ -206,10 +216,11 @@ export default function App() {
     }
   };
 
+
   // Sync and Purge handler
   const handleSyncLogs = async () => {
     if (!isOnline) {
-      Alert.alert(
+      showAlert(
         "NETWORK ERROR",
         "Device is currently in offline mode. Please toggle network state to 'ONLINE' first to connect to AWS Datalake 3.0 backend."
       );
@@ -218,7 +229,7 @@ export default function App() {
 
     const unsyncedCount = offlineLogs.filter(log => !log.isSynced).length;
     if (unsyncedCount === 0) {
-      Alert.alert("UP TO DATE", "All offline logs are already synchronized to AWS.");
+      showAlert("UP TO DATE", "All offline logs are already synchronized to AWS.");
       return;
     }
 
@@ -236,36 +247,37 @@ export default function App() {
     await loadAppState();
 
     if (res.success) {
-      Alert.alert(
+      showAlert(
         "AWS DATALAKE SYNC COMPLETE",
         `Successfully synced ${res.syncedCount} records!\n\nAll captured face photograph blobs have been PURGED from the local cache to maintain absolute data privacy compliance.`
       );
     } else {
-      Alert.alert("SYNC ERROR", "Failed to upload logs to AWS Datalake server.");
+      showAlert("SYNC ERROR", "Failed to upload logs to AWS Datalake server.");
     }
   };
 
+
   // Developer Reset
   const handleDeveloperReset = async () => {
-    Alert.alert(
+    showAlert(
       "DEVELOPER FACTORY RESET",
       "Are you sure you want to clear enrolled profiles and wipe all attendance logs?",
       [
-        { text: "Cancel", style: "cancel" },
+        { text: "Cancel", onPress: () => setCustomAlert(null) },
         { 
           text: "WIPE ALL", 
-          style: "destructive", 
           onPress: async () => {
             await deleteRegisteredProfile();
             await resetAllLogs();
             setUserProfile(null);
             setOfflineLogs([]);
-            Alert.alert("RESET SUCCESSFUL", "Biometric vault and local database queues cleared.");
+            showAlert("RESET SUCCESSFUL", "Biometric vault and local database queues cleared.");
           } 
         }
       ]
     );
   };
+
 
   return (
     <SafeAreaView style={GLOBAL_STYLES.safeArea}>
@@ -367,7 +379,7 @@ export default function App() {
               style={[GLOBAL_STYLES.primaryButton, { backgroundColor: COLORS.primary, marginBottom: 12 }]}
               onPress={() => {
                 if (!userProfile) {
-                  Alert.alert("ENROLLMENT REQUIRED", "You must register a face profile before running Gateway clock-in verification.");
+                  showAlert("ENROLLMENT REQUIRED", "You must register a face profile before running Gateway clock-in verification.");
                   return;
                 }
                 setCurrentScreen('CLOCK_IN');
@@ -560,6 +572,48 @@ export default function App() {
               <View style={[styles.progressIndicator, { width: `${syncProgress}%` }]} />
             </View>
             <Text style={styles.syncPercentText}>{syncProgress}% COMPLETE</Text>
+          </View>
+        </View>
+      )}
+      
+      {/* Custom Premium Alert Modal Overlay */}
+      {customAlert && (
+        <View style={styles.alertOverlay}>
+          <View style={styles.alertCard}>
+            <View style={GLOBAL_STYLES.flexRow}>
+              <Cpu size={24} color={COLORS.primary} style={{ marginRight: 8 }} />
+              <Text style={styles.alertTitle}>{customAlert.title}</Text>
+            </View>
+            <Text style={styles.alertMessage}>{customAlert.message}</Text>
+            <View style={styles.alertButtonBar}>
+              {customAlert.buttons.map((btn, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={[
+                    GLOBAL_STYLES.primaryButton,
+                    { 
+                      backgroundColor: idx === 0 ? COLORS.primary : 'rgba(255,255,255,0.05)',
+                      borderColor: idx === 0 ? 'transparent' : COLORS.borderLight,
+                      borderWidth: idx === 0 ? 0 : 1,
+                      flex: 1,
+                      marginHorizontal: 5
+                    }
+                  ]}
+                  onPress={() => {
+                    const pressHandler = btn.onPress;
+                    setCustomAlert(null);
+                    if (pressHandler) pressHandler();
+                  }}
+                >
+                  <Text style={[
+                    GLOBAL_STYLES.buttonText, 
+                    { color: idx === 0 ? COLORS.bgDark : COLORS.textPrimary, fontSize: 13 }
+                  ]}>
+                    {btn.text}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
         </View>
       )}
@@ -786,4 +840,42 @@ const styles = StyleSheet.create({
   rotatingIcon: {
     // Rotating or pulse keyframes can be emulated or left as beautiful static glowing logo
   },
+  alertOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(6, 9, 15, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  alertCard: {
+    width: width * 0.85,
+    backgroundColor: COLORS.bgCardLight,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.25)',
+    borderRadius: 20,
+    padding: 24,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+  },
+  alertTitle: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    letterSpacing: 1,
+  },
+  alertMessage: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    marginTop: 12,
+    lineHeight: 18,
+  },
+  alertButtonBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 20,
+  },
 });
+
