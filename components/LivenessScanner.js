@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator, Dimensions } from 'react-native';
-import { Camera } from 'expo-camera';
+import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator, Dimensions, Platform } from 'react-native';
 import { COLORS, GLOBAL_STYLES } from '../assets/custom_styles';
 import { CHALLENGE_TYPES, verifyLivenessStep, simulateActiveFaceLandmarks } from '../services/FaceEngine';
 import { Eye, Smile, ArrowLeft, ArrowRight, ShieldAlert, Sparkles, Navigation } from 'lucide-react-native';
+
+// Safe Require for Expo Camera on Web/Native
+let Camera = null;
+try {
+  if (Platform.OS !== 'web') {
+    Camera = require('expo-camera').Camera;
+  }
+} catch (e) {
+  console.warn("Failed to load expo-camera:", e);
+}
 
 const { width } = Dimensions.get('window');
 
@@ -38,10 +47,19 @@ export default function LivenessScanner({ onVerificationComplete, onCancel, mode
     // Request camera permission
     (async () => {
       try {
-        const { status } = await Camera.requestCameraPermissionsAsync();
-        setHasPermission(status === 'granted');
-        if (status !== 'granted') {
-          // If permission is denied or in web environment where camera block is typical
+        if (Platform.OS === 'web') {
+          setHasPermission(false);
+          setUseSimulation(true);
+          return;
+        }
+        
+        if (Camera && Camera.requestCameraPermissionsAsync) {
+          const { status } = await Camera.requestCameraPermissionsAsync();
+          setHasPermission(status === 'granted');
+          if (status !== 'granted') {
+            setUseSimulation(true);
+          }
+        } else {
           setUseSimulation(true);
         }
       } catch (err) {
@@ -192,7 +210,7 @@ export default function LivenessScanner({ onVerificationComplete, onCancel, mode
 
       {/* Camera Scanning Window */}
       <View style={styles.cameraFrame}>
-        {hasPermission && !useSimulation ? (
+        {hasPermission && !useSimulation && Camera ? (
           <Camera
             style={StyleSheet.absoluteFillObject}
             type={cameraType}

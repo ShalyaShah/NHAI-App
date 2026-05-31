@@ -22,7 +22,18 @@ import {
   resetAllLogs 
 } from './services/SyncService';
 import { generateFaceSignature, compareFaceSignatures } from './services/FaceEngine';
-import * as Location from 'expo-location';
+import { Platform } from 'react-native';
+
+// Safe Require for Expo Location on Web/Native
+let Location = null;
+try {
+  if (Platform.OS !== 'web') {
+    Location = require('expo-location');
+  }
+} catch (e) {
+  console.warn("Failed to load expo-location:", e);
+}
+
 import { 
   Shield, 
   UserCheck, 
@@ -68,10 +79,29 @@ export default function App() {
 
   const requestLocationPermission = async () => {
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        const loc = await Location.getCurrentPositionAsync({});
-        setLocation(loc.coords);
+      if (Platform.OS === 'web') {
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              setLocation({
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+              });
+            },
+            (error) => {
+              console.warn("Browser geolocation failed, defaulting to Delhi:", error);
+            }
+          );
+        }
+        return;
+      }
+
+      if (Location && Location.requestForegroundPermissionsAsync) {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const loc = await Location.getCurrentPositionAsync({});
+          setLocation(loc.coords);
+        }
       }
     } catch (e) {
       console.warn("Location permission failed, defaulting to NHAI site coordinates");
@@ -116,12 +146,20 @@ export default function App() {
       if (matchResult.isMatch) {
         // 2. Fetch current GPS location tag
         let gpsCoords = { latitude: 28.6139, longitude: 77.2090 }; // default Delhi NHAI site
-        try {
-          const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-          gpsCoords = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
-        } catch (e) {
+        if (Platform.OS === 'web') {
           if (location) {
             gpsCoords = { latitude: location.latitude, longitude: location.longitude };
+          }
+        } else {
+          try {
+            if (Location && Location.getCurrentPositionAsync) {
+              const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+              gpsCoords = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
+            }
+          } catch (e) {
+            if (location) {
+              gpsCoords = { latitude: location.latitude, longitude: location.longitude };
+            }
           }
         }
 
