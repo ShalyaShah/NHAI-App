@@ -8,10 +8,13 @@ import {
   StatusBar, 
   SafeAreaView, 
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
+  Dimensions
 } from 'react-native';
 import { COLORS, GLOBAL_STYLES } from './assets/custom_styles';
 import LivenessScanner from './components/LivenessScanner';
+
+const { width } = Dimensions.get('window');
 import { 
   getRegisteredProfile, 
   saveRegisteredProfile, 
